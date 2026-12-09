@@ -70,5 +70,13 @@
   "FJ.LvlD1": "Ограниченный",
   "FJ.LvlD2": "Наблюдатель",
   "FJ.LvlD3": "Владелец",
-  "FJ.AccRest": "Остальные игроки: {level}"
+  "FJ.AccRest": "Остальные игроки: {level}",
+  "FJ.MentionG_Actor": "Актёры",
+  "FJ.MentionG_Scene": "Сцены",
+  "FJ.MentionG_Item": "Предметы",
+  "FJ.MentionG_JournalEntry": "Журналы",
+  "FJ.MentionG_JournalEntryPage": "Страницы журналов",
+  "FJ.MentionG_Compendium": "Компендиумы",
+  "FJ.MentionLoading": "Загрузка компендиумов: {done} из {total}…",
+  "FJ.MentionHints": "Фильтры: @а актёры · @с сцены · @п предметы · @ж журналы · @комп компендиумы"
 }

@@ -361,3 +361,14 @@ li.directory-item.entry > .fj-acc .fj-acc-pill > i { font-size: 12px; }
 /* у сцен строка списка это плитка с картинкой: значок доступа в правом верхнем углу поверх неё */
 li.directory-item.entry.scene { position: relative; }
 li.directory-item.entry.scene > .fj-acc { position: absolute; top: 6px; right: 6px; z-index: 2; margin: 0; background: #000a; backdrop-filter: blur(2px); }
+
+/* @-вставка: заголовки групп, подсказка с фильтрами, индикатор загрузки компендиумов */
+.fj-popup li.head { padding: 8px 10px 3px; cursor: default; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--fj-muted); }
+.fj-popup li.head:hover { background: none; }
+.fj-popup li.head.loading { text-transform: none; letter-spacing: 0; color: var(--fj-link); }
+.fj-popup li.hint { padding: 8px 10px 4px; cursor: default; display: block; font-size: 11px; line-height: 1.4; color: var(--fj-muted); border-top: 1px solid var(--fj-line); margin-top: 4px; }
+.fj-popup li.hint:hover { background: none; }
+
+/* @-выпадашка пошире, а подпись справа (пак и тип) не сжимает название */
+.fj-popup:not(.fj-slash) { width: 420px; }
+.fj-popup li .t { max-width: 55%; overflow: hidden; text-overflow: ellipsis; }

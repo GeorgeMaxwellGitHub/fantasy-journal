@@ -39,6 +39,12 @@ async function confirmDialog(title, content, yes, no) {
 // Документ не меняется: это только декорации, в странице остаётся обычный текст @UUID[...]{...}.
 const UUID_RE = /@UUID\[([^\]\s]+)\](?:\{([^}]*)\})?/g;
 
+// Тип документа по UUID: «Actor.xxx» это Actor, «Compendium.dnd5e.spells.Item.xxx» это Item.
+function uuidDocType(uuid) {
+  const p = uuid.split(".");
+  return p[0] === "Compendium" ? (p[3] ?? "Compendium") : p[0];
+}
+
 function uuidLabel(uuid, label) {
   if (label) return label;
   try { return fromUuidSync(uuid)?.name ?? uuid; } catch { return uuid; }
@@ -61,7 +67,7 @@ function uuidLinksPlugin() {
         if (sel.empty && sel.from > from && sel.from < to) continue;
         decos.push(Deco?.inline(from, to, {
           class: "fj-uuid", title: m[1],
-          "data-label": uuidLabel(m[1], m[2]), "data-doctype": m[1].split(".")[0], "data-uuid": m[1]
+          "data-label": uuidLabel(m[1], m[2]), "data-doctype": uuidDocType(m[1]), "data-uuid": m[1]
         }));
       }
     });
@@ -136,12 +142,23 @@ function uuidLinksPlugin() {
 }
 
 /* ---------- F7: @-вставка документов ---------- */
-// Набор «@» в редакторе открывает поиск по документам мира. Выбор вставляет текст @UUID[...]{Название}:
-// обычный формат Foundry (плашкой он выглядит благодаря uuidLinksPlugin). Поиск только по документам мира;
-// компендиумы пока не ищем. Права: показываем то, что пользователь может видеть.
-const MENTION_ICONS = { Actor: "fa-user", Scene: "fa-map", Item: "fa-suitcase", JournalEntry: "fa-book-open", JournalEntryPage: "fa-file-lines" };
+// Набор «@» в редакторе открывает поиск документов. Выбор вставляет текст @UUID[...]{Название}:
+// обычный формат Foundry (плашкой он выглядит благодаря uuidLinksPlugin). Права: показываем то, что пользователь видит.
+//   @текст          поиск по всем типам мира, результаты группами по типам (по 5 в группе)
+//   @сцена текст    только карты; так же @а актёры, @п предметы, @ж журналы, @стр страницы журналов
+//   @комп текст     компендиумы: индексы паков подгружаются по одному в фоне (разом они подвешивают вкладку)
+const MENTION_ICONS = { Actor: "fa-user", Scene: "fa-map", Item: "fa-suitcase", JournalEntry: "fa-book-open", JournalEntryPage: "fa-file-lines", Compendium: "fa-box-archive", Recent: "fa-clock-rotate-left" };
+const MENTION_GROUPS = ["Actor", "Scene", "Item", "JournalEntry", "JournalEntryPage", "Compendium"];
+const MENTION_ALIASES = {
+  Actor: ["а", "a", "актер", "актёр", "актеры", "актёры", "персонаж", "персонажи", "нпс", "npc", "actor"],
+  Scene: ["с", "s", "сцена", "сцены", "карта", "карты", "scene", "map"],
+  Item: ["п", "i", "предмет", "предметы", "item"],
+  JournalEntry: ["ж", "j", "журнал", "журналы", "journal"],
+  JournalEntryPage: ["стр", "страница", "страницы", "page"],
+  Compendium: ["к", "комп", "компендиум", "компендиумы", "pack", "comp"]
+};
 const MENTION_RECENT_KEY = `${MOD}.recent`;
-const MENTION_LIMIT = 10;
+const MENTION_PER_GROUP = 5, MENTION_PER_GROUP_FILTERED = 12;
 
 function mentionRecent() { try { return JSON.parse(localStorage.getItem(MENTION_RECENT_KEY)) ?? []; } catch { return []; } }
 function mentionRemember(uuid) {
@@ -152,38 +169,90 @@ function mentionRemember(uuid) {
 function canSee(doc) { return doc.testUserPermission?.(game.user, "LIMITED") ?? true; }
 function mentionEntry(doc) {
   const page = doc.documentName === "JournalEntryPage";
-  return { uuid: doc.uuid, name: doc.name, type: doc.documentName, sub: page ? doc.parent?.name : "" };
+  return { uuid: doc.uuid, name: doc.name, type: doc.documentName, group: doc.documentName, sub: page ? doc.parent?.name : "" };
+}
+
+// «сцена таверна» → { type: "Scene", text: "таверна" }; без слова-фильтра (или без пробела после него) type = null.
+function parseMention(query) {
+  const m = /^(\S+)\s+([\s\S]*)$/.exec(query);
+  if (m) {
+    const word = m[1].toLowerCase();
+    for (const [type, list] of Object.entries(MENTION_ALIASES)) if (list.includes(word)) return { type, text: m[2] };
+  }
+  return { type: null, text: query };
+}
+
+/* Компендиумы. Индекс каждого пака грузится отдельно и по очереди, с передышкой для интерфейса: параллельная загрузка
+   всех паков разом подвесила вкладку на десятки секунд. Результат кэшируется на сессию. */
+const packIndex = { entries: [], loaded: 0, total: 0, running: null, onProgress: null };
+function loadPackIndexes() {
+  if (packIndex.running) return packIndex.running;
+  const packs = game.packs.contents.filter(p => ["Actor", "Item", "Scene", "JournalEntry"].includes(p.documentName) && p.visible);
+  packIndex.total = packs.length;
+  packIndex.running = (async () => {
+    for (const p of packs) {
+      try {
+        const idx = await p.getIndex();
+        for (const e of idx.contents) if (e.uuid && e.name) packIndex.entries.push({ uuid: e.uuid, name: e.name, lc: e.name.toLowerCase(), type: p.documentName, group: "Compendium", sub: p.title });
+      } catch { /* повреждённый пак пропускаем */ }
+      packIndex.loaded++;
+      packIndex.onProgress?.();
+      await new Promise(r => setTimeout(r, 0));
+    }
+  })();
+  return packIndex.running;
+}
+
+function mentionRank(list, q, limit) {
+  const scored = [];
+  for (const e of list) {
+    const i = (e.lc ?? (e.name ?? "").toLowerCase()).indexOf(q);
+    if (i >= 0) scored.push({ e, score: (i === 0 ? 0 : 1) + (e.name?.length ?? 0) / 1000 });
+  }
+  scored.sort((a, b) => a.score - b.score);
+  return scored.slice(0, limit).map(x => x.e);
 }
 
 function mentionSearch(query) {
-  const q = query.trim().toLowerCase();
-  if (!q) {                                                  // без запроса: недавние
+  const { type, text } = parseMention(query);
+  const q = text.trim().toLowerCase();
+
+  if (type === "Compendium") {
+    loadPackIndexes();
+    return q ? mentionRank(packIndex.entries, q, MENTION_PER_GROUP_FILTERED * 2) : [];
+  }
+  if (!q && !type) {                                         // без запроса: недавние
     return mentionRecent().map(u => { try { return fromUuidSync(u); } catch { return null; } })
-      .filter(d => d && canSee(d)).map(mentionEntry);
+      .filter(d => d && canSee(d)).map(d => ({ ...mentionEntry(d), group: "Recent" }));
   }
-  const sources = [game.actors, game.scenes, game.items, game.journal];
-  const docs = sources.flatMap(c => c.contents.filter(canSee));
-  for (const j of game.journal.contents) if (canSee(j)) docs.push(...j.pages.contents.filter(p => j.pages.size > 1 || p.name !== j.name));
-  const scored = [];
-  for (const d of docs) {
-    const n = (d.name ?? "").toLowerCase(), i = n.indexOf(q);
-    if (i >= 0) scored.push({ d, score: (i === 0 ? 0 : 1) + n.length / 1000 });
+
+  const bySource = {
+    Actor: () => game.actors.contents, Scene: () => game.scenes.contents, Item: () => game.items.contents,
+    JournalEntry: () => game.journal.contents,
+    JournalEntryPage: () => game.journal.contents.filter(canSee).flatMap(j => j.pages.contents.filter(p => j.pages.size > 1 || p.name !== j.name))
+  };
+  const limit = type ? MENTION_PER_GROUP_FILTERED : MENTION_PER_GROUP;
+  const out = [];
+  for (const g of (type ? [type] : MENTION_GROUPS.filter(x => x !== "Compendium"))) {
+    const docs = bySource[g]().filter(canSee);
+    const ranked = q ? mentionRank(docs, q, limit) : docs.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")).slice(0, limit);
+    out.push(...ranked.map(d => (d.documentName ? mentionEntry(d) : d)));
   }
-  scored.sort((a, b) => a.score - b.score);
-  return scored.slice(0, MENTION_LIMIT).map(x => mentionEntry(x.d));
+  return out;
 }
 
 function mentionPlugin() {
   const { Plugin, PluginKey } = foundry.prosemirror;
   const key = new PluginKey("fj-mention");
-  let popup = null, items = [], active = 0, trig = null, dismissedAt = -1;
+  let popup = null, items = [], active = 0, trig = null, dismissedAt = -1, lastView = null;
 
   // Есть ли сейчас «@запрос» перед курсором (после пробела или в начале строки; не внутри @UUID[...]).
+  // В запросе допустимы пробелы («@сцена таверна»); если ничего не находится, выпадашка закрывается (см. refresh).
   function findTrigger(state) {
     const sel = state.selection;
     if (!sel.empty || !sel.$from.parent.isTextblock) return null;
     const before = sel.$from.parent.textBetween(0, sel.$from.parentOffset, null, "\ufffc");
-    const m = /(?:^|\s)@([^\s@\[\]{}]{0,40})$/.exec(before);
+    const m = /(?:^|\s)@([^@\[\]{}]{0,40})$/.exec(before);
     if (!m || /^UUID/i.test(m[1])) return null;
     return { query: m[1], from: sel.from - m[1].length - 1, to: sel.from };
   }
@@ -194,10 +263,13 @@ function mentionPlugin() {
     if (!trig) return;
     const name = entry.name.replace(/[\]}]/g, "");
     mentionRemember(entry.uuid);
-    const t = trig; close();
-    view.dispatch(view.state.tr.insertText(`@UUID[${entry.uuid}]{${name}} `, t.from, t.to).scrollIntoView());
+    const tr = trig; close();
+    view.dispatch(view.state.tr.insertText(`@UUID[${entry.uuid}]{${name}} `, tr.from, tr.to).scrollIntoView());
     view.focus();
   }
+
+  const esc = s => foundry.utils.escapeHTML?.(s) ?? s;
+  const groupLabel = g => g === "Recent" ? t("MentionRecent") : t(`MentionG_${g}`);
 
   function render(view) {
     if (!popup) {
@@ -211,15 +283,20 @@ function mentionPlugin() {
       });
       document.body.append(popup);
     }
-    const label = type => game.i18n.localize(`DOCUMENT.${type}`);
-    const head = trig.query ? "" : (items.length ? `<div class="fj-popup-head">${t("MentionRecent")}</div>` : `<div class="fj-popup-head">${t("MentionStart")}</div>`);
-    const rows = items.length
-      ? items.map((e, i) => `<li data-i="${i}" class="${i === active ? "active" : ""}">
-          <i class="fa-solid ${MENTION_ICONS[e.type] ?? "fa-link"}"></i>
-          <span class="n">${foundry.utils.escapeHTML?.(e.name) ?? e.name}</span>
-          <span class="t">${e.sub ? `${foundry.utils.escapeHTML?.(e.sub) ?? e.sub} · ` : ""}${label(e.type)}</span></li>`).join("")
-      : (trig.query ? `<li class="none">${t("MentionNone")}</li>` : "");
-    popup.innerHTML = `${head}<ul>${rows}</ul>`;
+    const { type, text } = parseMention(trig.query);
+    const rows = [];
+    if (type === "Compendium" && packIndex.loaded < packIndex.total) rows.push(`<li class="head loading">${t("MentionLoading", { done: packIndex.loaded, total: packIndex.total })}</li>`);
+    let prev = null;
+    items.forEach((e, i) => {
+      if (e.group !== prev) { rows.push(`<li class="head">${groupLabel(e.group)}</li>`); prev = e.group; }
+      rows.push(`<li data-i="${i}" class="${i === active ? "active" : ""}">
+        <i class="fa-solid ${MENTION_ICONS[e.type] ?? "fa-link"}"></i>
+        <span class="n">${esc(e.name)}</span>
+        <span class="t">${e.sub ? `${esc(e.sub)} · ` : ""}${game.i18n.localize(`DOCUMENT.${e.type}`)}</span></li>`);
+    });
+    if (!items.length) rows.push(`<li class="none">${text.trim() || type ? t("MentionNone") : t("MentionStart")}</li>`);
+    if (!trig.query.trim() || !items.length) rows.push(`<li class="hint">${t("MentionHints")}</li>`);
+    popup.innerHTML = `<ul>${rows.join("")}</ul>`;
 
     // Позиция: под курсором, а если не помещается, то над ним.
     const c = view.coordsAtPos(trig.to);
@@ -230,13 +307,28 @@ function mentionPlugin() {
   }
 
   function refresh(view) {
+    lastView = view;
     const next = findTrigger(view.state);
     if (!next || next.from === dismissedAt) { if (!next) dismissedAt = -1; close(); trig = null; return; }
     const queryChanged = !trig || trig.query !== next.query || trig.from !== next.from;
     trig = next;
     if (queryChanged) { items = mentionSearch(next.query); active = 0; }
+    // «@» посреди обычного текста без совпадений не должна висеть: закрываем, если запрос уже не короткий и ничего нет
+    if (!items.length && next.query.trim().length > 2 && parseMention(next.query).type !== "Compendium") { close(); return; }
     render(view);
   }
+
+  // Прогресс загрузки компендиумов: обновляем список, пока выпадашка открыта на «@комп …» (не чаще раза в кадр).
+  let queued = false;
+  const onProgress = () => {
+    if (queued) return; queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      if (!popup || !trig || !lastView || parseMention(trig.query).type !== "Compendium") return;
+      items = mentionSearch(trig.query); active = Math.min(active, Math.max(items.length - 1, 0));
+      render(lastView);
+    });
+  };
 
   return new Plugin({
     key,
@@ -261,8 +353,9 @@ function mentionPlugin() {
         blur() { close(); trig = null; return false; }
       }
     },
-    view(view) {
-      return { update: v => refresh(v), destroy: () => { close(); trig = null; } };
+    view() {
+      packIndex.onProgress = onProgress;
+      return { update: v => refresh(v), destroy: () => { close(); trig = null; if (packIndex.onProgress === onProgress) packIndex.onProgress = null; } };
     }
   });
 }

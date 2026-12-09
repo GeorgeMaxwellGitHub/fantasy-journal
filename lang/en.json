@@ -70,5 +70,13 @@
   "FJ.LvlD1": "Limited",
   "FJ.LvlD2": "Observer",
   "FJ.LvlD3": "Owner",
-  "FJ.AccRest": "Other players: {level}"
+  "FJ.AccRest": "Other players: {level}",
+  "FJ.MentionG_Actor": "Actors",
+  "FJ.MentionG_Scene": "Scenes",
+  "FJ.MentionG_Item": "Items",
+  "FJ.MentionG_JournalEntry": "Journals",
+  "FJ.MentionG_JournalEntryPage": "Journal pages",
+  "FJ.MentionG_Compendium": "Compendiums",
+  "FJ.MentionLoading": "Loading compendiums: {done} of {total}…",
+  "FJ.MentionHints": "Filters: @a actors · @s scenes · @i items · @j journals · @comp compendiums"
 }
