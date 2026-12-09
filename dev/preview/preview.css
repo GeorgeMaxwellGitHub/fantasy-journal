@@ -1,0 +1,50 @@
+/* Только для локального предпросмотра: грубая имитация внешнего вида окна журнала Foundry v14. В модуль не попадает. */
+:root[data-theme="dark"] {
+  --bg: #12141a; --win: #1d2029; --win-head: #262a35; --text: #e6e6e6; --muted: #9aa0ad; --line: #353a47; --link: #8ab4f8;
+  --color-cool-5: #1d2330;
+}
+:root[data-theme="light"] {
+  --bg: #e9e6df; --win: #f6f4ee; --win-head: #dedad0; --text: #1f1f1f; --muted: #666; --line: #c9c4b6; --link: #1a5fb4;
+  --color-cool-5: #e6efff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Signika", "Segoe UI", sans-serif; }
+
+.devbar { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  padding: 8px 14px; background: #000c; color: #fff; font-size: 13px; backdrop-filter: blur(6px); }
+.devbar .hint { color: #bbb; font-size: 12px; }
+.devbar .spacer { flex: 1; }
+.devbar button, .devbar a { background: #2d3342; color: #fff; border: 1px solid #4a5166; border-radius: 4px; padding: 4px 10px;
+  cursor: pointer; font: inherit; text-decoration: none; }
+.devbar button:hover, .devbar a:hover { background: #3a4156; }
+
+#stage { max-width: 920px; margin: 28px auto; padding: 0 16px; }
+.stub-journal { background: var(--win); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 40px #0006; overflow: hidden; }
+.stub-journal .window-header { display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--win-head); border-bottom: 1px solid var(--line); }
+.stub-journal .window-title { margin: 0; font-size: 16px; font-weight: 600; }
+.stub-journal .window-content { padding: 0; }
+.journal-entry-pages { position: relative; padding: 18px 28px 28px; min-height: 400px; }
+.journal-entry-page { position: relative; }
+
+.edit-container { position: absolute; top: 0; right: 0; }
+
+/* упрощённый prose-mirror */
+prose-mirror { display: block; border: 1px solid var(--line); border-radius: 4px; background: #0000001a; }
+prose-mirror .menu-container menu { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0; padding: 6px 8px; list-style: none; border-bottom: 1px solid var(--line); }
+prose-mirror .menu-container .sep { width: 1px; height: 18px; margin: 0 6px; background: var(--line); }
+prose-mirror .menu-container .tl-txt { font: 700 12px/1 "Segoe UI", sans-serif; letter-spacing: .02em; }
+prose-mirror .menu-container button { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0; background: transparent; border: 0; color: var(--muted); border-radius: 4px; cursor: pointer; transition: background .12s, color .12s; }
+prose-mirror .menu-container button:hover { background: var(--win-head); color: var(--text); }
+prose-mirror .ProseMirror { padding: 12px 16px; outline: none; min-height: 280px; }
+
+/* заглушки уведомлений и диалогов */
+.stub-toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 100; }
+.stub-toast { padding: 10px 16px; border-radius: 4px; background: #1b3a2a; color: #cfe; border: 1px solid #2f7a52; font-size: 13px; }
+.stub-toast.warn { background: #44361a; color: #fe9; border-color: #8a6b21; }
+.stub-toast.error { background: #4a1f1f; color: #fcc; border-color: #a33; }
+dialog.stub-dialog { background: var(--win); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 0; min-width: 340px; }
+dialog.stub-dialog::backdrop { background: #0008; }
+dialog.stub-dialog header { padding: 10px 16px; background: var(--win-head); font-weight: 600; }
+dialog.stub-dialog .body { padding: 8px 16px; }
+dialog.stub-dialog footer { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 16px 14px; }
+dialog.stub-dialog footer button { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--line); background: var(--win-head); color: inherit; cursor: pointer; }

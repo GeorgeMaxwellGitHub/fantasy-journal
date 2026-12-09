@@ -1,0 +1,11 @@
+{
+  "name": "fantasy-journal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Модуль Foundry VTT v14: удобное редактирование журналов",
+  "scripts": {
+    "dev": "node dev/serve.mjs",
+    "check": "node dev/check.mjs"
+  }
+}

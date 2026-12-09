@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Fantasy Journal: локальный предпросмотр</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Стили модуля подключаются так же, как это делает Foundry: из styles/. href содержит "fantasy-journal" -->
+  <link rel="stylesheet" href="/dev/preview/preview.css">
+  <link rel="stylesheet" href="/styles/fantasy-journal.css" id="fj-css">
+</head>
+<body>
+  <div class="devbar">
+    <strong>Fantasy Journal · локальный предпросмотр</strong>
+    <span class="hint">Это заглушка Foundry: реальный ProseMirror и тема игры чуть другие. Финальную проверку делайте в мире.</span>
+    <span class="spacer"></span>
+    <button id="btn-theme">Тема: тёмная</button>
+    <a id="btn-role" href="#">Роль: ГМ</a>
+    <button id="btn-reset">Сбросить страницу</button>
+    <button id="btn-external">Внешняя правка (как MCP)</button>
+    <button id="btn-clear-draft">Удалить черновик</button>
+  </div>
+  <main id="stage"></main>
+
+  <script type="module">
+    import "/dev/preview/foundry-stub.js";
+    import { makeSheet, SAMPLE_HTML, storeKey } from "/dev/preview/foundry-stub.js";
+
+    // Реальный код модуля (тот же файл, что уйдёт в Foundry)
+    await import(`/scripts/main.js?${Date.now()}`);
+
+    const { sheet, page } = makeSheet(document.getElementById("stage"));
+    sheet.render();
+
+    /* --- панель разработчика --- */
+    const q = new URLSearchParams(location.search);
+    const root = document.documentElement;
+    const themeBtn = document.getElementById("btn-theme");
+    const applyTheme = t => { root.dataset.theme = t; root.classList.remove("theme-dark","theme-light"); root.classList.add(`theme-${t}`); themeBtn.textContent = `Тема: ${t === "dark" ? "тёмная" : "светлая"}`; localStorage.setItem("fj-preview.theme", t); };
+    applyTheme(localStorage.getItem("fj-preview.theme") ?? "dark");
+    themeBtn.onclick = () => applyTheme(root.dataset.theme === "dark" ? "light" : "dark");
+
+    const roleBtn = document.getElementById("btn-role");
+    const player = q.get("role") === "player";
+    roleBtn.textContent = `Роль: ${player ? "игрок" : "ГМ"}`;
+    q.set("role", player ? "gm" : "player");
+    roleBtn.href = `?${q}`;
+
+    document.getElementById("btn-external").onclick = async () => {
+      page.text.content += `<p>Добавлено снаружи ${new Date().toLocaleTimeString()}</p>`;
+      localStorage.setItem(storeKey, page.text.content);
+      Hooks.callAll("updateJournalEntryPage", page, { text: { content: page.text.content } });
+      sheet.render();
+    };
+    document.getElementById("btn-reset").onclick = () => { localStorage.removeItem(storeKey); location.reload(); };
+    document.getElementById("btn-clear-draft").onclick = () => {
+      Object.keys(localStorage).filter(k => k.startsWith("fantasy-journal.draft.")).forEach(k => localStorage.removeItem(k));
+      location.reload();
+    };
+
+    /* --- живая перезагрузка: правка файла модуля обновляет страницу --- */
+    const es = new EventSource("/__reload");
+    es.onmessage = ev => {
+      if (ev.data === "css") {
+        const l = document.getElementById("fj-css");
+        l.href = `/styles/fantasy-journal.css?${Date.now()}`;
+      } else location.reload();
+    };
+  </script>
+</body>
+</html>
