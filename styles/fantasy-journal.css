@@ -385,3 +385,24 @@ li.directory-item.entry.scene > .fj-acc { position: absolute; top: 6px; right: 6
 .journal-entry-page .ProseMirror th { background: var(--fj-code-bg); font-weight: 600; }
 .journal-entry-page .journal-page-content :is(th, td) > :last-child,
 .journal-entry-page .ProseMirror :is(th, td) > :last-child { margin-bottom: 0; }
+
+/* ---------- Светлая тема: контраст значков доступа на светлом фоне ---------- */
+.theme-light .journal-entry-page .fj-acc-pill.all,
+.theme-light .journal-entry-page .fj-acc-pill.rest > i,
+.theme-light .fj-acc-panel .fj-acc-row .n > i { color: #1f845a; }
+.theme-light .journal-entry-page .fj-acc-pill.none { color: #b65c0a; }
+.theme-light .fj-acc-panel .fj-acc-row.all .n > i { color: #1f845a; }
+
+/* ---------- Узкое окно: панель правки в одну строку ---------- */
+/* Контейнер это содержимое страницы: ширина окна журнала, а не экрана (рядом может быть открыта боковая панель Foundry). */
+.journal-entry-page .journal-page-content { container-type: inline-size; container-name: fjpage; }
+@container fjpage (max-width: 600px) {
+  .fj-editbar { gap: 6px; padding: 6px 8px; }
+  .fj-editbar .fj-block span { display: none; }               /* кнопки блоков остаются иконками (название в подсказке) */
+  .fj-editbar .fj-block { padding: 0 8px; }
+  .fj-editbar .fj-blocks { margin-left: 4px; }
+  .fj-editbar button.fj-cancel, .fj-editbar button.fj-save { padding: 0 10px; }
+}
+@container fjpage (max-width: 420px) {
+  .fj-editbar .fj-status { font-size: 0; }                    /* вместо слова «Редактирование» остаётся индикатор-точка */
+}
