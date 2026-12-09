@@ -355,3 +355,9 @@ li.directory-item.entry > .fj-acc .fj-acc-pill > i { font-size: 12px; }
 /* меню «/»: те же стили, что у @-выпадашки; справа подсказка с markdown-сокращением */
 .fj-popup .t.mono { font-family: Consolas, "Courier New", monospace; }
 .fj-slash { width: 300px; }
+
+.fj-acc-pill.rest > i { color: #4bce97; }
+
+/* у сцен строка списка это плитка с картинкой: значок доступа в правом верхнем углу поверх неё */
+li.directory-item.entry.scene { position: relative; }
+li.directory-item.entry.scene > .fj-acc { position: absolute; top: 6px; right: 6px; z-index: 2; margin: 0; background: #000a; backdrop-filter: blur(2px); }

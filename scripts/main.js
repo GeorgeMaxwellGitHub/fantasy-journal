@@ -785,9 +785,13 @@ const ACC_LEVELS = [0, 1, 2, 3];
 let accPanel = null, accDoc = null, accCleanup = null;
 
 const accPlayers = () => game.users.contents.filter(u => !u.isGM);
-const lvlName = l => t(`Lvl${l}`);
+// Списки боковой панели, для которых показываем доступ. Подписи уровней разные: у журналов «читает/редактирует»,
+// у актёров, предметов и сцен стандартные «наблюдатель/владелец».
+const ACC_DIRS = { JournalEntry: () => ui.journal, Actor: () => ui.actors, Item: () => ui.items, Scene: () => ui.scenes };
+const accCollection = docName => game.collections.get(docName);
+const lvlName = (l, docName = "JournalEntry") => t(docName === "JournalEntry" || docName === "JournalEntryPage" ? `Lvl${l}` : `LvlD${l}`);
 const escHtml = s => foundry.utils.escapeHTML?.(String(s ?? "")) ?? String(s ?? "");
-const dotHTML = (u, l, extra = "") => `<b class="fj-dot lv${l} ${extra}" style="--c:${u.color}" title="${escHtml(u.name)}: ${lvlName(l)}">${escHtml((u.name?.trim()[0] ?? "?").toUpperCase())}</b>`;
+const dotHTML = (u, l, extra = "", docName = "JournalEntry") => `<b class="fj-dot lv${l} ${extra}" style="--c:${u.color}" title="${escHtml(u.name)}: ${lvlName(l, docName)}">${escHtml((u.name?.trim()[0] ?? "?").toUpperCase())}</b>`;
 
 function accessInfo(doc) {
   const rows = accPlayers().map(u => ({ u, l: doc.getUserLevel(u) }));
@@ -815,13 +819,20 @@ function accessChipsHTML(doc, compact = false) {
 function accessChipsCore(doc, compact) {
   const { rows, kind, level } = accessInfo(doc);
   if (kind === "none") return `<span class="fj-acc-pill none" title="${t("AccNoneTip")}"><i class="fa-solid fa-lock"></i>${compact ? "" : `<span>${t("AccNone")}</span>`}</span>`;
-  if (kind === "all") return `<span class="fj-acc-pill all" title="${t("AccAllTip", { level: lvlName(level) })}"><i class="fa-solid fa-users"></i>${compact ? "" : `<span>${t("AccAll")} · ${lvlName(level)}</span>`}</span>`;
-  const seen = rows.filter(r => r.l > 0), blind = rows.filter(r => r.l === 0);
-  if (seen.length > blind.length) {                         // видят почти все: короче показать «кроме ...»
-    return `<span class="fj-acc-pill some"><i class="fa-solid fa-users"></i>${compact ? "" : `<span>${t("AccExcept")}</span>`}${blind.map(r => dotHTML(r.u, 0, "off")).join("")}</span>`;
+  if (kind === "all") return `<span class="fj-acc-pill all" title="${t("AccAllTip", { level: lvlName(level, doc.documentName) })}"><i class="fa-solid fa-users"></i>${compact ? "" : `<span>${t("AccAll")} · ${lvlName(level, doc.documentName)}</span>`}</span>`;
+  // Уровни различаются. «Фон» это самый частый уровень среди игроков (при равенстве меньший), отдельно показываем
+  // тех, у кого уровень другой: владельца персонажа, исключённого игрока, единственного, кто видит журнал.
+  const counts = new Map();
+  for (const r of rows) counts.set(r.l, (counts.get(r.l) ?? 0) + 1);
+  const base = [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0] - y[0])[0][0];
+  const odd = rows.filter(r => r.l !== base), max = compact ? 4 : 6;
+  const dots = odd.slice(0, max).map(r => dotHTML(r.u, r.l, r.l === 0 ? "off" : "", doc.documentName)).join("")
+    + (odd.length > max ? `<b class="fj-dot more">+${odd.length - max}</b>` : "");
+  if (base > 0) {                                           // у остальных игроков есть доступ
+    const rest = t("AccRest", { level: lvlName(base, doc.documentName) });
+    return `<span class="fj-acc-pill some rest" title="${rest}"><i class="fa-solid fa-users"></i>${compact ? "" : `<span>${rest}</span>`}${dots}</span>`;
   }
-  const max = compact ? 4 : 6;
-  return `<span class="fj-acc-pill some">${seen.slice(0, max).map(r => dotHTML(r.u, r.l)).join("")}${seen.length > max ? `<b class="fj-dot more">+${seen.length - max}</b>` : ""}</span>`;
+  return `<span class="fj-acc-pill some">${dots}</span>`;
 }
 
 function closeAccess() { accCleanup?.(); accCleanup = null; accPanel?.remove(); accPanel = null; accDoc = null; }
@@ -829,19 +840,20 @@ function closeAccess() { accCleanup?.(); accCleanup = null; accPanel?.remove(); 
 function accessPanelHTML(doc) {
   const opts = (current, withInherit) => [
     ...(withInherit ? [`<option value="inherit" ${current === "inherit" ? "selected" : ""}>${t("AccInherit")}</option>`] : []),
-    ...ACC_LEVELS.map(l => `<option value="${l}" ${String(current) === String(l) ? "selected" : ""}>${lvlName(l)}</option>`)
+    ...ACC_LEVELS.map(l => `<option value="${l}" ${String(current) === String(l) ? "selected" : ""}>${lvlName(l, doc.documentName)}</option>`)
   ].join("");
   const own = doc.ownership ?? {};
   return `<div class="fj-acc-title">${t("AccTitle")}: <b>${escHtml(doc.name)}</b></div>
     <div class="fj-acc-row all"><span class="n"><i class="fa-solid fa-users"></i> ${t("AccAll")}</span>
       <select data-k="default">${opts(own.default ?? 0, false)}</select></div>
-    ${accPlayers().map(u => `<div class="fj-acc-row"><span class="n">${dotHTML(u, doc.getUserLevel(u))}<span>${escHtml(u.name)}${u.character ? `<small>${escHtml(u.character.name)}</small>` : ""}</span></span>
+    ${accPlayers().map(u => `<div class="fj-acc-row"><span class="n">${dotHTML(u, doc.getUserLevel(u), "", doc.documentName)}<span>${escHtml(u.name)}${u.character ? `<small>${escHtml(u.character.name)}</small>` : ""}</span></span>
       <select data-k="${u.id}">${opts(own[u.id] === undefined ? "inherit" : own[u.id], true)}</select></div>`).join("")}
     ${accessPagesHTML(doc)}`;
 }
 
 // Раздел «Страницы»: уровень по умолчанию для каждой страницы («как у журнала» или свой). Показываем, когда страниц несколько или есть особые.
 function accessPagesHTML(doc) {
+  if (!doc.pages) return "";                                // страницы есть только у журналов
   const pages = doc.pages.contents.slice().sort((a, b) => a.sort - b.sort);
   if (pages.length < 2 && !pageOverrides(doc).length) return "";
   const custom = new Set(pageOverrides(doc).map(p => p.id));
@@ -887,17 +899,19 @@ function openAccessPanel(doc, anchor) {
 }
 
 /* Значки в списке журналов (боковая панель). Список подгружает папки лениво, поэтому следим за изменениями DOM. */
+const dirDocName = new WeakMap();
 function decorateDirectory(root) {
   if (!game.user.isGM || !root) return;
   decorateFolders(root);
   for (const li of root.querySelectorAll("li.directory-item.entry[data-entry-id]")) {
-    const doc = game.journal.get(li.dataset.entryId);
+    const coll = accCollection(dirDocName.get(root));
+    const doc = coll?.get(li.dataset.entryId);
     if (!doc) continue;
     let chip = li.querySelector(":scope > .fj-acc");
     if (!chip) {
       chip = document.createElement("span");
       chip.className = "fj-acc";
-      chip.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); openAccessPanel(game.journal.get(li.dataset.entryId), chip); });
+      chip.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); openAccessPanel(coll.get(li.dataset.entryId), chip); });
       li.append(chip);
     }
     const html = accessChipsHTML(doc, true);
@@ -933,8 +947,10 @@ function decorateFolders(root) {
 }
 
 const dirObservers = new WeakMap();
-function watchDirectory(root) {
-  if (!root || dirObservers.has(root)) return;
+function watchDirectory(root, docName) {
+  if (!root) return;
+  dirDocName.set(root, docName);
+  if (dirObservers.has(root)) return;
   let queued = false;
   const obs = new MutationObserver(() => {
     if (queued) return; queued = true;
@@ -956,9 +972,10 @@ function accessButton(sheet) {
 
 // Один раз после смены прав: обновить значки, окна и открытую панель.
 function refreshAccess(doc) {
-  const li = ui.journal?.element?.querySelector(`li.directory-item.entry[data-entry-id="${doc.id}"] > .fj-acc`);
+  const dirEl = ACC_DIRS[doc.documentName]?.()?.element;
+  const li = dirEl?.querySelector(`li.directory-item.entry[data-entry-id="${doc.id}"] > .fj-acc`);
   if (li) { li.innerHTML = accessChipsHTML(doc, true); delete li.dataset.sig; }
-  if (ui.journal?.element) decorateFolders(ui.journal.element);
+  if (dirEl) decorateFolders(dirEl);
   for (const app of foundry.applications.instances.values()) {
     if (app.entry === doc && app.element) { const b = app.element.querySelector(".fj-acc-btn"); if (b) b.innerHTML = accessChipsHTML(doc); }
   }
@@ -1046,13 +1063,15 @@ function setup() {
   disposers.push(() => { root.removeProperty("--fj-read-label"); root.removeProperty("--fj-gm-label"); closeToc(); document.querySelectorAll(".fj-toc-btn").forEach(b => b.remove()); });
 
   const id = Hooks.on("renderJournalEntrySheet", (sheet, element) => onRender(sheet, element));
-  const dirId = Hooks.on("renderJournalDirectory", (_app, element) => { const root = element?.jquery ? element[0] : element; watchDirectory(root); decorateDirectory(root); });
-  disposers.push(() => Hooks.off("renderJournalDirectory", dirId));
-  const ownId = Hooks.on("updateJournalEntry", (doc, changes) => { if (foundry.utils.hasProperty(changes, "ownership")) refreshAccess(doc); });
-  disposers.push(() => Hooks.off("updateJournalEntry", ownId));
+  for (const [docName, hookTail] of [["JournalEntry", "JournalEntry"], ["Actor", "Actor"], ["Item", "Item"], ["Scene", "Scene"]]) {
+    const dirId = Hooks.on(`render${hookTail}Directory`, (_app, element) => { const root = element?.jquery ? element[0] : element; watchDirectory(root, docName); decorateDirectory(root); });
+    disposers.push(() => Hooks.off(`render${hookTail}Directory`, dirId));
+    const ownId = Hooks.on(`update${hookTail}`, (doc, changes) => { if (foundry.utils.hasProperty(changes, "ownership")) refreshAccess(doc); });
+    disposers.push(() => Hooks.off(`update${hookTail}`, ownId));
+  }
   const pgId = Hooks.on("updateJournalEntryPage", (page, changes) => { if (foundry.utils.hasProperty(changes, "ownership") && page.parent) refreshAccess(page.parent); });
   disposers.push(() => Hooks.off("updateJournalEntryPage", pgId));
-  const usrId = Hooks.on("updateUser", () => { for (const j of game.journal) refreshAccess(j); });
+  const usrId = Hooks.on("updateUser", () => { for (const [docName, tab] of Object.entries(ACC_DIRS)) { const el = tab()?.element; if (el) decorateDirectory(el); } });
   disposers.push(() => Hooks.off("updateUser", usrId));
   disposers.push(() => Hooks.off("renderJournalEntrySheet", id));
 
@@ -1079,8 +1098,8 @@ function setup() {
     disposers.push(() => link.remove());
   }
 
-  if (ui.journal?.element) { watchDirectory(ui.journal.element); decorateDirectory(ui.journal.element); }
-  disposers.push(() => { closeAccess(); document.querySelectorAll(".fj-acc, .fj-header-tools").forEach(e => e.remove()); });
+  for (const [docName, tab] of Object.entries(ACC_DIRS)) { const el = tab()?.element; if (el) { watchDirectory(el, docName); decorateDirectory(el); } }
+  disposers.push(() => { closeAccess(); document.querySelectorAll(".fj-acc, .fj-acc-fold, .fj-header-tools").forEach(e => e.remove()); });
 
   // Переотрисовать уже открытые журналы
   for (const app of foundry.applications.instances.values()) {

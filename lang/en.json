@@ -40,7 +40,7 @@
   "FJ.AccTitle": "Access",
   "FJ.AccAll": "All players",
   "FJ.AccNone": "GM only",
-  "FJ.AccNoneTip": "No player can see this journal",
+  "FJ.AccNoneTip": "No player has access",
   "FJ.AccAllTip": "All players: {level}",
   "FJ.AccExcept": "Everyone except",
   "FJ.AccInherit": "Same as everyone",
@@ -65,5 +65,10 @@
   "FJ.Slash_read": "Read-aloud box",
   "FJ.Slash_gm": "GM-only block",
   "FJ.Slash_link": "Link to a document",
-  "FJ.SlashNone": "No matching blocks"
+  "FJ.SlashNone": "No matching blocks",
+  "FJ.LvlD0": "No access",
+  "FJ.LvlD1": "Limited",
+  "FJ.LvlD2": "Observer",
+  "FJ.LvlD3": "Owner",
+  "FJ.AccRest": "Other players: {level}"
 }
