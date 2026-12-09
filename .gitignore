@@ -10,5 +10,3 @@ Thumbs.db
 CLAUDE.md
 docs/
 
-# ВРЕМЕННО: GitHub не принял пуш workflow-файлов (у токена нет права workflow). Добавляются через сайт GitHub, потом убрать эту строку.
-.github/
