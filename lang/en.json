@@ -78,5 +78,7 @@
   "FJ.MentionG_JournalEntryPage": "Journal pages",
   "FJ.MentionG_Compendium": "Compendiums",
   "FJ.MentionLoading": "Loading compendiums: {done} of {total}…",
-  "FJ.MentionHints": "Filters: @a actors · @s scenes · @i items · @j journals · @comp compendiums"
+  "FJ.MentionHints": "Filters: @a actors · @s scenes · @i items · @j journals · @comp compendiums",
+  "FJ.Slash_table": "Table",
+  "FJ.Slash_image": "Image"
 }

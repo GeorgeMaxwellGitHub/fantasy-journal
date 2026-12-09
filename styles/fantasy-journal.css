@@ -372,3 +372,16 @@ li.directory-item.entry.scene > .fj-acc { position: absolute; top: 6px; right: 6
 /* @-выпадашка пошире, а подпись справа (пак и тип) не сжимает название */
 .fj-popup:not(.fj-slash) { width: 420px; }
 .fj-popup li .t { max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+
+/* оглавление: текущий заголовок */
+.fj-toc li.current { background: #1d7afc2e; color: var(--fj-link); font-weight: 600; box-shadow: inset 3px 0 0 var(--fj-link); }
+
+/* таблицы в стиле Confluence: тонкие линии, шапка с фоном */
+.journal-entry-page .journal-page-content table,
+.journal-entry-page .ProseMirror table { border-collapse: collapse; width: 100%; margin: 1em 0; table-layout: auto; }
+.journal-entry-page .journal-page-content :is(th, td),
+.journal-entry-page .ProseMirror :is(th, td) { border: 1px solid var(--fj-line); padding: 6px 10px; vertical-align: top; text-align: left; min-width: 60px; }
+.journal-entry-page .journal-page-content th,
+.journal-entry-page .ProseMirror th { background: var(--fj-code-bg); font-weight: 600; }
+.journal-entry-page .journal-page-content :is(th, td) > :last-child,
+.journal-entry-page .ProseMirror :is(th, td) > :last-child { margin-bottom: 0; }

@@ -482,6 +482,10 @@ const SLASH_COMMANDS = [
     run: v => slashDivider(v) },
   { id: "code",  icon: "fa-code",       hint: "```", words: "code блок код",
     run: v => slashSetBlock(v, "code_block") },
+  { id: "table", icon: "fa-table",      hint: "",    words: "table таблица",
+    run: v => slashTable(v) },
+  { id: "image", icon: "fa-image",      hint: "",    words: "image picture photo картинка изображение фото",
+    run: v => slashImage(v) },
   { id: "read",  icon: "fa-scroll",     hint: "",    words: "read aloud boxed врезка зачитывание",
     run: (v, s) => toggleBlock(s, "read") },
   { id: "gm",    icon: "fa-eye-slash",  hint: "",    words: "gm secret мастер гм секрет скрытый", gmOnly: true,
@@ -497,6 +501,28 @@ function slashDivider(view) {
   const after = tr.selection.to;
   tr = tr.insert(after, S.nodes.paragraph.create());
   view.dispatch(tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView());
+}
+
+// Таблица 3×3: шапка и две строки. Заменяет пустой абзац, после неё добавляем абзац, иначе за таблицей не продолжить писать.
+function slashTable(view) {
+  const { defaultSchema: S, TextSelection } = foundry.prosemirror;
+  const cell = type => S.nodes[type].createAndFill();
+  const row = (type, n) => S.nodes.table_row.create(null, Array.from({ length: n }, () => cell(type)));
+  const table = S.nodes.table.create(null, [
+    S.nodes.table_head.create(null, [row("table_header", 3)]),
+    S.nodes.table_body.create(null, [row("table_cell", 3), row("table_cell", 3)])
+  ]);
+  const $f = view.state.selection.$from;
+  const pos = $f.before($f.depth);
+  let tr = view.state.tr.replaceSelectionWith(table);
+  const after = pos + table.nodeSize;
+  if (after <= tr.doc.content.size && !tr.doc.resolve(after).nodeAfter) tr = tr.insert(after, S.nodes.paragraph.create());
+  view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(pos + 1, tr.doc.content.size)))).scrollIntoView());
+}
+
+// Картинка: нажимаем родную кнопку «Вставить изображение» тулбара (выбор файла и вставку делает сам Foundry).
+function slashImage(view) {
+  view.dom.closest("prose-mirror")?.querySelector('.menu-container button[data-action="image"]')?.click();
 }
 
 function slashSetBlock(view, type, attrs) {
@@ -838,12 +864,36 @@ function toggleToc(sheet, anchor) {
     }
     closeToc();
   });
+  // Подсветка текущего заголовка: последний, чей верх уже выше линии под прилипающей шапкой. Обновляется при прокрутке.
+  const scroller = sheet.element.querySelector(".journal-entry-pages");
+  const headEls = () => articlesOf(sheet).flatMap(a => [...(tocRoot(a)?.querySelectorAll("h1, h2, h3, h4, h5, h6") ?? [])].filter(h => h.textContent.trim()));
+  const updateCurrent = () => {
+    if (!tocPanel || !scroller) return;
+    const arts = articlesOf(sheet);
+    const editing = arts.some(a => a.classList.contains("fj-editing"));
+    const barH = parseFloat(getComputedStyle(arts[0]).getPropertyValue("--fj-bar-h")) || 0;
+    const line = scroller.getBoundingClientRect().top + (editing ? barH + 70 : 24);
+    let cur = -1;
+    headEls().forEach((el, i) => { if (el.getBoundingClientRect().top <= line) cur = i; });
+    const lis = [...tocPanel.querySelectorAll("li[data-hi]")];
+    lis.forEach((li, i) => li.classList.toggle("current", i === cur));
+    const li = lis[cur];
+    if (li) {                                                // держим текущий пункт в видимой части самого списка
+      const top = li.offsetTop, bottom = top + li.offsetHeight;
+      if (top < tocPanel.scrollTop) tocPanel.scrollTop = top - 8;
+      else if (bottom > tocPanel.scrollTop + tocPanel.clientHeight) tocPanel.scrollTop = bottom - tocPanel.clientHeight + 8;
+    }
+  };
+  updateCurrent();
+  let spyQueued = false;
+  const onScroll = () => { if (spyQueued) return; spyQueued = true; requestAnimationFrame(() => { spyQueued = false; updateCurrent(); }); };
+  scroller?.addEventListener("scroll", onScroll, { passive: true });
   // Закрытие: клик мимо, Esc.
   const onDown = ev => { if (!tocPanel?.contains(ev.target) && !anchor.contains(ev.target)) closeToc(); };
   const onKey = ev => { if (ev.key === "Escape") { ev.stopPropagation(); closeToc(); } };
   document.addEventListener("pointerdown", onDown, true);
   document.addEventListener("keydown", onKey, true);
-  tocCleanup = () => { document.removeEventListener("pointerdown", onDown, true); document.removeEventListener("keydown", onKey, true); };
+  tocCleanup = () => { document.removeEventListener("pointerdown", onDown, true); document.removeEventListener("keydown", onKey, true); scroller?.removeEventListener("scroll", onScroll); };
 }
 
 function tocButton(sheet) {

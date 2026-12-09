@@ -78,5 +78,7 @@
   "FJ.MentionG_JournalEntryPage": "Страницы журналов",
   "FJ.MentionG_Compendium": "Компендиумы",
   "FJ.MentionLoading": "Загрузка компендиумов: {done} из {total}…",
-  "FJ.MentionHints": "Фильтры: @а актёры · @с сцены · @п предметы · @ж журналы · @комп компендиумы"
+  "FJ.MentionHints": "Фильтры: @а актёры · @с сцены · @п предметы · @ж журналы · @комп компендиумы",
+  "FJ.Slash_table": "Таблица",
+  "FJ.Slash_image": "Картинка"
 }
